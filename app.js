@@ -204,7 +204,7 @@ async function vHoje(main) {
       kpi('reuniao', 'reuniao', reunioes.length, 'Reuniões', reunioes.length ? daqui(reunioes[0].inicio, h) : ''),
       kpi('lembrete', 'lembrete', lems.length, 'Lembretes', atraso ? `<span class="atraso">⚠ ${atraso} em atraso</span>` : ''),
     ].filter(Boolean).join('')}</div>
-    ${equipa.length ? `<div class="equipa-hoje">${equipa.map((m) => { const s = estado(m); return `<div class="pessoa t-${s}${emPrev.has(m.id) ? ' prev' : ''}"${emPrev.has(m.id) ? ' title="De prevenção"' : ''}><span class="av">${esc(siglas(m.nome))}</span><span><b>${esc(m.nome)}</b><span class="est">${ROTULO[s]}</span></span></div>`; }).join('')}</div>` : ''}
+    ${equipa.length ? `<div class="equipa-hoje">${[...equipa].sort((a, b) => emPrev.has(b.id) - emPrev.has(a.id)).map((m) => { const s = estado(m); return `<div class="pessoa t-${s}${emPrev.has(m.id) ? ' prev' : ''}"${emPrev.has(m.id) ? ' title="De prevenção"' : ''}><span class="av">${esc(siglas(m.nome))}</span><span><b>${esc(m.nome)}</b><span class="est">${emPrev.has(m.id) && s !== 'prevencao' ? 'Prevenção · ' : ''}${ROTULO[s]}</span></span>${emPrev.has(m.id) ? icone('prevencao') : ''}</div>`; }).join('')}</div>` : ''}
     <div class="dcards">${cartoes.join('')}</div>
     ${vazios.length ? `<p class="sub">Sem nada nos próximos 3 dias: ${vazios.join(', ')}.</p>` : ''}
     ${state.membros.length ? '' : '<p class="card" style="margin-top:16px">Comece por adicionar os elementos da equipa no separador <b>Equipa</b>.</p>'}`;
