@@ -1,6 +1,6 @@
 // Guarda a aplicação (não os dados) para abrir sem rede. Os pedidos /api nunca passam pela cache.
 'use strict';
-const CACHE = 'etidgest-nuvem-1797099774287';
+const CACHE = 'etidgest-nuvem-1797099943051';
 const FICHEIROS = ['./', './styles.css', './regras.js', './offline.js', './nuvem.js', './app.js', './favicon.png', './manifest.webmanifest', './apple-touch-icon.png', './icon-512.png', './vendor/qrcode.js', './vendor/jsQR.js'].map((u) => new URL(u, self.location).pathname);
 
 self.addEventListener('install', (e) => {

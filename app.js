@@ -20,8 +20,8 @@ const TIPOS = {
   prevencao: { nome: 'Prevenção', letra: 'P', plural: 'Prevenções' },
   reuniao: { nome: 'Reunião', letra: 'R', plural: 'Reuniões' },
 };
-const CATEGORIAS = ['EPC em Chefia', 'Especialista de Polícia Científica'];
-const SIGLA_CAT = { 'EPC em Chefia': 'Chefia', 'Especialista de Polícia Científica': 'EPC' };
+const CATEGORIAS = ['Especialista de Polícia Científica em Chefia', 'Especialista de Polícia Científica'];
+const SIGLA_CAT = { 'Especialista de Polícia Científica em Chefia': 'Chefia', 'Especialista de Polícia Científica': 'EPC' };
 // agrupa elementos por categoria, mantendo a ordem definida
 function porCategoria(lista) {
   const grupos = CATEGORIAS.map((cat) => ({ cat, membros: lista.filter((m) => m.categoria === cat) }));
@@ -254,59 +254,159 @@ function cartaoSobreposicoes(sob) {
 }
 
 // ---------- Mapa mensal ----------
+const mapaUI = { filtro: new Set(), procura: '', fechados: new Set() };
 async function vMapa(main) {
   if (state.mapaMembro) return vMapaMembro(main);
   const [y, m] = state.mes.split('-').map(Number);
   const ini = `${state.mes}-01`, fim = fmt(new Date(Date.UTC(y, m, 0)));
-  const evs = await api(`/eventos?de=${ini}&ate=${fim}`);
+  const evs = await api(`/eventos?de=${addDays(ini, -7)}&ate=${fim}`);
   const dias = []; for (let d = ini; d <= fim; d = addDays(d, 1)) dias.push(d);
   const h = hoje();
+  const util = (d) => weekday(d) % 6 !== 0 && !naoUtil(d);
   const classeDia = (d) => [weekday(d) % 6 === 0 ? 'fds' : '', naoUtil(d) ? 'fer' : calDia(d).length ? 'evt' : '', d === h ? 'hj' : ''].join(' ');
-  const membros = state.membros.filter((mm) => mm.ativo || evs.some((e) => e.membros.includes(mm.id)));
-  const celula = (mid, d) => {
-    // prevenção: seg→seg; a segunda final é passagem de turno e pertence à semana seguinte
-    const doDia = evs.filter((e) => e.membros.includes(mid) && e.inicio <= d && (e.tipo === 'prevencao' ? e.fim > d : e.fim >= d) && !(e.tipo === 'ferias' && (weekday(d) % 6 === 0 || naoUtil(d)))); // férias não se mostram em fins de semana nem feriados
-    doDia.sort((a, b) => PRIORIDADE.indexOf(a.tipo) - PRIORIDADE.indexOf(b.tipo));
-    if (!doDia.length) return `<td class="cel ${classeDia(d)}" data-m="${mid}" data-d="${d}"></td>`;
-    const e = doDia[0];
-    const titulo = doDia.map((x) => `${TIPOS[x.tipo].nome}${x.local ? ': ' + x.local : ''}`).join('\n');
-    const letras = doDia.map((x) => TIPOS[x.tipo].letra).join('');
-    return `<td class="cel ${classeDia(d)}" data-ev="${e.id}" title="${esc(titulo)}"><span class="c c-${e.tipo}">${letras}</span></td>`;
+  const membros = state.membros.filter((mm) => mm.ativo || evs.some((e) => e.membros.includes(mm.id) && e.fim >= ini));
+  // prevenção: seg→seg; a segunda final é passagem de turno. Férias não se mostram em fins de semana nem feriados
+  const doDia = (mid, d) => evs.filter((e) => e.membros.includes(mid) && e.inicio <= d && (e.tipo === 'prevencao' ? e.fim > d : e.fim >= d) && !(e.tipo === 'ferias' && !util(d)))
+    .sort((a, b) => !!mapaUI.filtro.has(b.tipo) - !!mapaUI.filtro.has(a.tipo) || PRIORIDADE.indexOf(a.tipo) - PRIORIDADE.indexOf(b.tipo));
+  const prevHoje = new Set(evs.filter((e) => e.tipo === 'prevencao' && e.inicio <= h && e.fim > h).flatMap((e) => e.membros));
+  const linha = (mm) => {
+    const cels = dias.map((d) => doDia(mm.id, d));
+    const conta = {};
+    cels.forEach((l, k) => { if (util(dias[k]) || l[0]?.tipo === 'prevencao') new Set(l.map((e) => e.tipo)).forEach((t) => (conta[t] = (conta[t] || 0) + 1)); });
+    const celulas = dias.map((d, k) => {
+      const l = cels[k], e = l[0];
+      if (!e) return `<td class="cel ${classeDia(d)}" data-m="${mm.id}" data-d="${d}"></td>`;
+      // dias seguidos do mesmo registo desenham-se como uma única barra
+      const antes = cels[k - 1]?.[0]?.id === e.id, depois = cels[k + 1]?.[0]?.id === e.id;
+      return `<td class="cel ${classeDia(d)}" data-m="${mm.id}" data-d="${d}" data-ev="${e.id}"><span class="bloco c-${e.tipo}${antes ? ' cont-e' : ''}${depois ? ' cont-d' : ''}" data-tipo="${e.tipo}">${antes ? '' : TIPOS[e.tipo].letra}</span>${l.length > 1 ? `<i class="mais">+${l.length - 1}</i>` : ''}</td>`;
+    }).join('');
+    const totais = Object.keys(TIPOS).filter((t) => conta[t]).map((t) => `<span class="tot c-${t}" title="${TIPOS[t].nome}: ${conta[t]} dia(s)">${TIPOS[t].letra} ${conta[t]}</span>`).join('');
+    return `<tr class="pl${mm.ativo ? '' : ' inativo'}${prevHoje.has(mm.id) ? ' de-prev' : ''}" data-nome="${esc(mm.nome.toLowerCase())}" data-cat="${esc(mm.categoria)}">
+      <td class="nome"><button type="button" class="pessoa-mapa" data-membro="${mm.id}" title="Ver o calendário de ${esc(mm.nome)}"><span class="av">${esc(siglas(mm.nome))}</span>
+      <span class="quem"><b>${esc(mm.nome)}</b><span class="tots">${prevHoje.has(mm.id) ? '<span class="tot prev-agora">De prevenção</span>' : ''}${totais}</span></span></button></td>${celulas}</tr>`;
   };
+  // quantos estão livres em cada dia útil (mesma regra do Dashboard)
+  const ativosMapa = ativos();
+  const livres = dias.map((d) => (util(d) ? ativosMapa.filter((mm) => !doDia(mm.id, d).some((e) => e.tipo !== 'reuniao')) : null));
+  const grupos = porCategoria(membros);
   main.innerHTML = `
-    <div class="toolbar">
-      <button id="ant">‹</button><h1 style="margin:0;min-width:170px;text-align:center">${MESES[m - 1]} ${y}</h1><button id="seg">›</button>
-      <button id="hj">Hoje</button><span class="grow"></span><button onclick="window.print()">Imprimir</button>
+    <div class="toolbar mapa-barra">
+      <button id="ant" title="Mês anterior">‹</button><h1>${MESES[m - 1]} ${y}</h1><button id="seg" title="Mês seguinte">›</button>
+      <button id="hj">Hoje</button>
+      <input type="search" id="mapa-procura" placeholder="Procurar pessoa…" value="${esc(mapaUI.procura)}">
+      <span class="grow"></span><button onclick="window.print()">Imprimir</button>
     </div>
-    <div class="mapa-wrap"><table class="mapa">
-      <thead><tr><th class="nome">Elemento</th>${dias.map((d) => `<th class="${classeDia(d)}" title="${esc(nomesDia(d))}">${DIAS[weekday(d)].slice(0, 1).toUpperCase()}<b>${Number(d.slice(8))}</b></th>`).join('')}</tr></thead>
-      <tbody>${porCategoria(membros).map((g) => `<tr class="grupo"><td class="nome" colspan="${dias.length + 1}">${esc(g.cat)}</td></tr>`
-        + g.membros.map((mm) => `<tr class="${mm.ativo ? '' : 'inativo'}"><td class="nome"><button type="button" class="ligacao" data-membro="${mm.id}" title="Ver o calendário de ${esc(mm.nome)}">${esc(mm.nome)}</button></td>${dias.map((d) => celula(mm.id, d)).join('')}</tr>`).join('')).join('')
-        || `<tr><td class="nome vazio" colspan="${dias.length + 1}">Sem elementos.</td></tr>`}</tbody>
+    <div class="filtros-tipo">${Object.entries(TIPOS).map(([t, v]) => `<button type="button" data-filtro="${t}" class="chip c-${t}" aria-pressed="${mapaUI.filtro.has(t)}"><b>${v.letra}</b> ${v.nome}</button>`).join('')}
+      <span class="sub">Toque num tipo para o realçar · arraste sobre vários dias para criar um registo · clique num dia do topo para ver quem está</span></div>
+    <div class="mapa-wrap"><table class="mapa novo${mapaUI.filtro.size ? ' filtrado' : ''}">
+      <thead><tr><th class="nome">Elemento</th>${dias.map((d) => `<th class="${classeDia(d)}" data-dia="${d}" title="${esc(nomesDia(d) || 'Ver quem está neste dia')}">${DIAS[weekday(d)].slice(0, 1).toUpperCase()}<b>${Number(d.slice(8))}</b></th>`).join('')}</tr></thead>
+      <tbody>${grupos.map((g) => `<tr class="grupo" data-grupo="${esc(g.cat)}"><td class="nome" colspan="${dias.length + 1}"><button type="button" aria-expanded="${!mapaUI.fechados.has(g.cat)}">${mapaUI.fechados.has(g.cat) ? '▸' : '▾'} ${esc(g.cat)} <span class="tag">${g.membros.length}</span></button></td></tr>`
+        + g.membros.map(linha).join('')).join('') || `<tr><td class="nome vazio" colspan="${dias.length + 1}">Sem elementos.</td></tr>`}</tbody>
+      <tfoot><tr><td class="nome">Disponíveis</td>${dias.map((d, k) => (livres[k]
+        ? `<td class="livres ${classeDia(d)}" data-dia="${d}" style="--p:${ativosMapa.length ? Math.round((livres[k].length / ativosMapa.length) * 100) : 0}">${livres[k].length}</td>`
+        : `<td class="${classeDia(d)}"></td>`)).join('')}</tr></tfoot>
     </table></div>
-    <div class="legenda">${Object.entries(TIPOS).map(([t, v]) => `<span><span class="c c-${t}">${v.letra}</span>${v.nome}</span>`).join('')}
-      <span><span class="c fer">&nbsp;</span>Feriado / não útil</span><span><span class="c evt">&nbsp;</span>Outro evento</span><span><span class="c fds">&nbsp;</span>Fim de semana</span>
-      <span>Clique num nome para ver o calendário do elemento, ou numa célula vazia para criar um registo.</span></div>`;
+    <div class="legenda"><span><span class="c fer">&nbsp;</span>Feriado / não útil</span><span><span class="c evt">&nbsp;</span>Outro evento</span><span><span class="c fds">&nbsp;</span>Fim de semana</span><span>+1 = há mais do que um registo nesse dia</span></div>
+    <div id="dica" role="tooltip" hidden></div>`;
+
+  const tabela = $('table.mapa', main), dica = $('#dica', main);
   const mudar = (n) => { const d = new Date(Date.UTC(y, m - 1 + n, 1)); state.mes = fmt(d).slice(0, 7); render(); };
-  $('#ant').onclick = () => mudar(-1); $('#seg').onclick = () => mudar(1);
-  $('#hj').onclick = () => { state.mes = hoje().slice(0, 7); render(); };
-  main.querySelector('tbody').onclick = (e) => {
+  $('#ant', main).onclick = () => mudar(-1); $('#seg', main).onclick = () => mudar(1);
+  $('#hj', main).onclick = () => { state.mes = hoje().slice(0, 7); render(); };
+
+  // procura e grupos recolhidos: só escondem linhas
+  const mostrar = () => tabela.querySelectorAll('tr.pl').forEach((tr) => {
+    tr.hidden = mapaUI.procura ? !tr.dataset.nome.includes(mapaUI.procura.toLowerCase()) : mapaUI.fechados.has(CATEGORIAS.includes(tr.dataset.cat) ? tr.dataset.cat : 'Sem categoria');
+  });
+  mostrar();
+  $('#mapa-procura', main).oninput = (e) => { mapaUI.procura = e.target.value.trim(); mostrar(); };
+  main.querySelectorAll('[data-filtro]').forEach((b) => (b.onclick = () => {
+    const t = b.dataset.filtro;
+    mapaUI.filtro.has(t) ? mapaUI.filtro.delete(t) : mapaUI.filtro.add(t);
+    render();
+  }));
+  tabela.querySelectorAll('.bloco').forEach((x) => x.classList.toggle('apagado', mapaUI.filtro.size > 0 && !mapaUI.filtro.has(x.dataset.tipo)));
+
+  // detalhe ao passar o rato, com realce da linha e da coluna
+  let coluna = -1;
+  const realcar = (k) => {
+    if (k === coluna) return;
+    for (const [n, liga] of [[coluna, false], [k, true]]) if (n > 0) for (const tr of tabela.rows) if (tr.cells.length > n) tr.cells[n].classList.toggle('col', liga);
+    coluna = k;
+  };
+  const descrever = (e) => `<div class="dica-ev"><span class="c c-${e.tipo}">${TIPOS[e.tipo].letra}</span><div><b>${TIPOS[e.tipo].nome}${e.local ? ' — ' + esc(e.local) : ''}</b>
+    <div>${e.inicio === e.fim ? dptc(e.inicio) : `${dpt(e.inicio)} → ${dpt(e.fim)}`}${e.hora_inicio ? ' · ' + horario(e) : ''}</div>${e.descricao ? `<div>${esc(e.descricao)}</div>` : ''}${e.processo ? `<div>${esc(e.processo)}</div>` : ''}</div></div>`;
+  tabela.onpointerover = (ev) => {
+    const td = ev.target.closest('td, th');
+    if (!td || ev.pointerType === 'touch') return;
+    realcar(td.matches('.cel, .livres, th[data-dia]') ? td.cellIndex : -1);
+    if (!td.matches('td.cel')) { dica.hidden = true; return; }
+    const l = doDia(Number(td.dataset.m), td.dataset.d);
+    dica.innerHTML = `<strong>${esc(nomeMembro(Number(td.dataset.m)))}</strong><div class="sub">${dptc(td.dataset.d)}${calDia(td.dataset.d).length ? ' · ' + esc(nomesDia(td.dataset.d)) : ''}</div>
+      ${l.length ? l.map(descrever).join('') : '<div class="sub">Livre — clique ou arraste para registar.</div>'}`;
+    dica.hidden = false;
+    const r = td.getBoundingClientRect(), b = dica.getBoundingClientRect();
+    dica.style.left = Math.max(8, Math.min(r.left, innerWidth - b.width - 8)) + 'px';
+    dica.style.top = (r.bottom + b.height + 8 > innerHeight ? r.top - b.height - 6 : r.bottom + 6) + 'px';
+  };
+  tabela.onpointerleave = () => { dica.hidden = true; realcar(-1); };
+
+  // arrastar numa linha (rato) escolhe um intervalo de dias
+  let arrasto = null;
+  const selecionar = () => tabela.querySelectorAll('td.cel').forEach((td) => td.classList.toggle('sel', !!arrasto && Number(td.dataset.m) === arrasto.m
+    && td.dataset.d >= (arrasto.a < arrasto.b ? arrasto.a : arrasto.b) && td.dataset.d <= (arrasto.a < arrasto.b ? arrasto.b : arrasto.a)));
+  tabela.onpointerdown = (ev) => {
+    const td = ev.target.closest('td.cel');
+    if (!td || ev.pointerType !== 'mouse' || ev.button !== 0) return;
+    ev.preventDefault();
+    arrasto = { m: Number(td.dataset.m), a: td.dataset.d, b: td.dataset.d };
+    addEventListener('pointerup', () => {
+      const s = arrasto; arrasto = null; selecionar();
+      if (!s || s.a === s.b || !tabela.isConnected) return; // um só dia é tratado pelo clique
+      const [de, ate] = [s.a, s.b].sort();
+      escolherTipo(s.m, de, ate);
+    }, { once: true });
+  };
+  tabela.addEventListener('pointerover', (ev) => {
+    const td = ev.target.closest('td.cel');
+    if (arrasto && td && Number(td.dataset.m) === arrasto.m) { arrasto.b = td.dataset.d; dica.hidden = true; selecionar(); }
+  });
+
+  const quemEsta = (d) => {
+    const l = evs.filter((e) => e.inicio <= d && (e.tipo === 'prevencao' ? e.fim > d : e.fim >= d) && !(e.tipo === 'ferias' && !util(d)));
+    const livresDia = livres[dias.indexOf(d)];
+    abrirDialogo({
+      titulo: `${dptc(d)}${calDia(d).length ? ' — ' + nomesDia(d) : ''}`,
+      html: `${Object.keys(TIPOS).map((t) => { const x = l.filter((e) => e.tipo === t); return x.length ? `<p><span class="c c-${t} marca">${TIPOS[t].letra}</span> <b>${TIPOS[t].nome}</b><br>${x.map((e) => `${e.membros.map((id) => esc(nomeMembro(id))).join(', ')}${e.local ? ` <span class="sub">(${esc(e.local)})</span>` : ''}`).join('<br>')}</p>` : ''; }).join('') || '<p class="vazio">Sem registos neste dia.</p>'}
+        ${livresDia ? `<p><b>Disponíveis (${livresDia.length})</b><br>${livresDia.map((x) => `<span class="tag">${esc(x.nome)}</span>`).join('') || '<span class="vazio">Ninguém.</span>'}</p>` : ''}`,
+      semGravar: true,
+    });
+  };
+  tabela.onclick = (e) => {
+    const g = e.target.closest('tr.grupo');
+    if (g) { const c = g.dataset.grupo; mapaUI.fechados.has(c) ? mapaUI.fechados.delete(c) : mapaUI.fechados.add(c); render(); return; }
     const bm = e.target.closest('[data-membro]');
     if (bm) { state.mapaMembro = Number(bm.dataset.membro); render(); window.scrollTo(0, 0); return; }
+    const dia = e.target.closest('[data-dia]');
+    if (dia) return quemEsta(dia.dataset.dia);
     const td = e.target.closest('td.cel'); if (!td) return;
+    dica.hidden = true;
     if (td.dataset.ev) return abrirEvento(evs.find((x) => x.id === Number(td.dataset.ev)));
     escolherTipo(Number(td.dataset.m), td.dataset.d);
   };
+  // em ecrãs estreitos, começa junto ao dia de hoje
+  const thHoje = tabela.querySelector('th.hj'), caixa = $('.mapa-wrap', main);
+  if (thHoje) caixa.scrollLeft = Math.max(0, thHoje.offsetLeft - tabela.querySelector('th.nome').offsetWidth - 3 * thHoje.offsetWidth);
 }
-function escolherTipo(mid, d) {
+function escolherTipo(mid, d, ate = d) {
   abrirDialogo({
-    titulo: `Novo registo — ${nomeMembro(mid)}, ${dptc(d)}`,
+    titulo: `Novo registo — ${nomeMembro(mid)}, ${dptc(d)}${ate !== d ? ' → ' + dptc(ate) : ''}`,
     html: `<div class="toolbar">${Object.entries(TIPOS).map(([t, v]) => `<button type="button" data-t="${t}">${v.nome}</button>`).join('')}</div>`,
     semGravar: true,
     aoAbrir: (body) => body.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => {
       fecharDialogo();
       const t = b.dataset.t;
-      abrirEvento({ tipo: t, inicio: t === 'prevencao' ? segunda(d) : d, fim: d, membros: [mid] });
+      abrirEvento({ tipo: t, inicio: t === 'prevencao' ? segunda(d) : d, fim: ate, membros: [mid] });
     })),
   });
 }

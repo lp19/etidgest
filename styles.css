@@ -341,3 +341,51 @@ html.movel input, html.movel select, html.movel textarea, html.movel .checks lab
 .pessoa.prev .av { width: 40px; height: 40px; font-size: 14px; background: #fff; color: #5b2590; box-shadow: 0 0 0 2px #7a34ad, 0 0 0 4px #fff; }
 .pessoa.prev .ic { width: 24px; height: 24px; }
 @media print { .pessoa.prev { color: #000; background: none; border: 2px solid #000; box-shadow: none; } .pessoa.prev .est { color: #000; } }
+
+/* ---------- mapa ---------- */
+.mapa-barra h1 { margin: 0; min-width: 190px; text-align: center; font-size: 22px; }
+.filtros-tipo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.chip { border-radius: 999px; border: 2px solid transparent; font-weight: 600; padding: 5px 14px; }
+.chip[aria-pressed="true"] { border-color: currentColor; box-shadow: 0 3px 10px rgba(0,0,0,.15); }
+.mapa-wrap { max-height: calc(100vh - 150px); overflow: auto; border-radius: 16px; }
+table.mapa.novo { border-collapse: separate; border-spacing: 0; font-size: 13px; }
+table.mapa.novo th, table.mapa.novo td { border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); height: 46px; min-width: 32px; }
+table.mapa.novo thead th { position: sticky; top: 0; z-index: 2; background: var(--card); height: 48px; cursor: pointer; border-bottom: 2px solid var(--line); }
+table.mapa.novo thead th.nome { z-index: 3; cursor: default; }
+table.mapa.novo thead th.fds, table.mapa.novo td.fds { background: var(--fim-semana); } table.mapa.novo thead th.fer, table.mapa.novo td.fer { background: var(--feriado); }
+table.mapa.novo thead th.hj { background: var(--accent); color: var(--on-accent); outline: 0; } table.mapa.novo thead th.hj b { color: var(--on-accent); }
+table.mapa.novo td.hj { outline: 0; box-shadow: inset 2px 0 var(--accent), inset -2px 0 var(--accent); }
+table.mapa.novo th.nome, table.mapa.novo td.nome { min-width: 230px; position: sticky; left: 0; background: var(--card); z-index: 1; border-right: 2px solid var(--line); }
+table.mapa.novo thead th.nome { z-index: 3; }
+table.mapa.novo tr.pl:hover td { background-color: color-mix(in srgb, var(--accent) 9%, var(--card)); }
+table.mapa.novo .col { background-image: linear-gradient(color-mix(in srgb, var(--accent) 11%, transparent), color-mix(in srgb, var(--accent) 11%, transparent)); }
+table.mapa.novo td.sel { background-color: color-mix(in srgb, var(--accent) 35%, var(--card)) !important; }
+table.mapa.novo tr.grupo td.nome { height: 30px; background: var(--bg); }
+table.mapa.novo tr.grupo button { border: 0; background: none; padding: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); position: sticky; left: 10px; }
+.pessoa-mapa { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 3px 0; text-align: left; width: 100%; }
+.pessoa-mapa .av { --c: var(--accent); --cb: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+.pessoa-mapa:hover b { color: var(--accent); text-decoration: underline; }
+.quem b { display: block; font-weight: 600; } .tots { display: flex; gap: 3px; min-height: 16px; }
+.tot { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 5px; line-height: 16px; }
+.tot.prev-agora { background: #7a34ad; color: #fff; text-transform: uppercase; }
+table.mapa.novo tr.de-prev td.nome { box-shadow: inset 5px 0 #8a3fc2; }
+tr.de-prev .pessoa-mapa .av { --c: #8a3fc2; background: #7a34ad; color: #fff; }
+table.mapa.novo td.cel { position: relative; }
+table.mapa.novo td.cel:hover { filter: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.bloco { position: absolute; inset: 9px 3px; display: flex; align-items: center; justify-content: center; border-radius: 9px; font-weight: 800; border: 1.5px solid color-mix(in srgb, currentColor 45%, transparent); transition: opacity .15s; }
+.bloco.cont-e { left: -1px; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.bloco.cont-d { right: -1px; border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+table.filtrado .bloco.apagado { opacity: .12; }
+.mais { position: absolute; top: 1px; right: 1px; font-style: normal; font-size: 9px; font-weight: 700; background: var(--txt); color: var(--card); border-radius: 6px; padding: 0 3px; z-index: 1; }
+table.mapa.novo tfoot td { position: sticky; bottom: 0; background: var(--card); z-index: 1; border-top: 2px solid var(--line); height: 34px; font-weight: 700; }
+table.mapa.novo tfoot td.nome { z-index: 3; }
+table.mapa.novo tfoot td.livres { cursor: pointer; background: color-mix(in srgb, var(--accent) calc(var(--p) * .4%), var(--card)); }
+#dica { position: fixed; z-index: 20; max-width: 300px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.25); pointer-events: none; font-size: 12px; }
+#dica strong { font-size: 14px; }
+.dica-ev { display: flex; gap: 8px; margin-top: 8px; }
+.dica-ev .c, .marca { flex: none; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 6px; font-weight: 800; display: inline-block; }
+@media screen and (max-width: 720px) {
+  table.mapa.novo th.nome, table.mapa.novo td.nome { min-width: 130px; max-width: 140px; }
+  .pessoa-mapa .av, .tots { display: none; } .mapa-wrap { max-height: 70vh; }
+}
+@media print { .filtros-tipo, #dica { display: none !important; } .mapa-wrap { max-height: none; } .bloco { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
