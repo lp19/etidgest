@@ -330,3 +330,6 @@ html.movel input, html.movel select, html.movel textarea, html.movel .checks lab
 }
 @media (prefers-reduced-motion: reduce) { .kpi { transition: none; } .kpi:hover { transform: none; } }
 @media print { .heroi, .kpis { display: none; } }
+/* quem está de prevenção: segunda linha à volta do círculo */
+.pessoa.prev { border-color: var(--prevencao); }
+.pessoa.prev .av, .destaque .av { margin: 3px; box-shadow: inset 0 0 0 2px var(--c), 0 0 0 2px var(--card), 0 0 0 4px var(--prevencao); }
