@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Equipa">
+  <meta name="theme-color" content="#1f4e8c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Equipa</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.dataset.tema = localStorage.getItem('etid-tema') || 'auto';</script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Equipa</div>
+    <nav id="nav">
+      <button data-view="hoje" class="active">Hoje</button>
+      <button data-view="mapa">Mapa</button>
+      <button data-view="prevencao">Prevenções</button>
+      <button data-view="ferias">Férias</button>
+      <button data-view="saida">Saídas</button>
+      <button data-view="busca">Buscas</button>
+      <button data-view="reuniao">Reuniões</button>
+      <button data-view="entregas">Registo</button>
+      <button data-view="processos">Processos</button>
+      <button data-view="projetos">Projetos</button>
+      <button data-view="lembretes">Lembretes <span id="badge-lembretes" class="badge" hidden></span></button>
+      <button data-view="equipa">Equipa</button>
+      <button data-view="calendario">Calendário</button>
+      <button data-view="resumo">Resumo</button>
+      <button data-view="telemovel">Telemóvel</button>
+    </nav>
+    <select id="tema" class="tema-sel" title="Tema">
+      <option value="auto">🖥 Sistema</option>
+      <option value="claro">☀ Claro</option>
+      <option value="escuro">☾ Escuro</option>
+      <option value="noite">Noite (azul e dourado)</option>
+      <option value="sepia">Sépia</option>
+      <option value="floresta">Floresta</option>
+      <option value="bordeaux">Bordeaux</option>
+      <option value="contraste">Alto contraste</option>
+    </select>
+  </header>
+
+  <main id="main"></main>
+
+  <dialog id="dlg">
+    <form id="dlg-form" method="dialog">
+      <h2 id="dlg-title"></h2>
+      <div id="dlg-body"></div>
+      <p id="dlg-erro" class="erro" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" id="dlg-apagar" class="perigo" hidden>Apagar</button>
+        <button type="button" id="dlg-extra" hidden></button>
+        <span class="grow"></span>
+        <button type="button" id="dlg-cancelar">Cancelar</button>
+        <button type="submit" id="dlg-ok" class="primario">Gravar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" hidden></div>
+  <script src="vendor/qrcode.js"></script>
+  <script src="vendor/jsQR.js"></script>
+  <script src="regras.js"></script>
+  <script src="nuvem.js"></script>
+  <script src="offline.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
