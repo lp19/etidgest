@@ -389,3 +389,5 @@ table.mapa.novo tfoot td.livres { cursor: pointer; background: color-mix(in srgb
   .pessoa-mapa .av, .tots { display: none; } .mapa-wrap { max-height: 70vh; }
 }
 @media print { .filtros-tipo, #dica { display: none !important; } .mapa-wrap { max-height: none; } .bloco { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+/* o título da categoria ocupa a linha toda: só o texto fica fixo ao deslizar */
+table.mapa.novo tr.grupo td.nome { position: static; max-width: none; overflow: visible; }

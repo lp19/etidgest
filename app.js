@@ -294,7 +294,7 @@ async function vMapa(main) {
       <button id="ant" title="Mês anterior">‹</button><h1>${MESES[m - 1]} ${y}</h1><button id="seg" title="Mês seguinte">›</button>
       <button id="hj">Hoje</button>
       <input type="search" id="mapa-procura" placeholder="Procurar pessoa…" value="${esc(mapaUI.procura)}">
-      <span class="grow"></span><button onclick="window.print()">Imprimir</button>
+      <span class="grow"></span>${ETID.movel ? '' : '<button type="button" id="fichas">📄 PDF de cada elemento</button>'}<button onclick="window.print()">Imprimir</button>
     </div>
     <div class="filtros-tipo">${Object.entries(TIPOS).map(([t, v]) => `<button type="button" data-filtro="${t}" class="chip c-${t}" aria-pressed="${mapaUI.filtro.has(t)}"><b>${v.letra}</b> ${v.nome}</button>`).join('')}
       <span class="sub">Toque num tipo para o realçar · arraste sobre vários dias para criar um registo · clique num dia do topo para ver quem está</span></div>
@@ -313,6 +313,7 @@ async function vMapa(main) {
   const mudar = (n) => { const d = new Date(Date.UTC(y, m - 1 + n, 1)); state.mes = fmt(d).slice(0, 7); render(); };
   $('#ant', main).onclick = () => mudar(-1); $('#seg', main).onclick = () => mudar(1);
   $('#hj', main).onclick = () => { state.mes = hoje().slice(0, 7); render(); };
+  if ($('#fichas', main)) $('#fichas', main).onclick = () => pedirFicha(null);
 
   // procura e grupos recolhidos: só escondem linhas
   const mostrar = () => tabela.querySelectorAll('tr.pl').forEach((tr) => {
@@ -411,6 +412,38 @@ function escolherTipo(mid, d, ate = d) {
   });
 }
 
+// PDF com o que diz respeito a um elemento, para lhe enviar
+function pedirFicha(mb) {
+  const campo = (rotulo, html) => `<div class="campo"><label>${rotulo}</label>${html}</div>`;
+  abrirDialogo({
+    titulo: mb ? `PDF de ${mb.nome}` : 'PDF individual para cada elemento',
+    html: `<div class="linha">${campo('De', `<input type="date" name="de" value="${hoje().slice(0, 4)}-01-01" required>`)}${campo('Até', `<input type="date" name="ate" value="${hoje().slice(0, 4)}-12-31" required>`)}</div>
+      <p><label><input type="checkbox" name="processos"> Incluir processos e números de processo (NUIPC / NAI)</label><br>
+      <label><input type="checkbox" name="notas"> Incluir as notas dos registos</label></p>
+      <p class="info">Leva férias, prevenções, saídas, buscas, reuniões, lembretes e projetos, separando o que está para vir do que já foi feito, ${mb ? 'deste elemento. O ficheiro fica nas Transferências.' : 'de cada um, num ficheiro separado por pessoa, numa pasta das Transferências. Demora alguns segundos.'}</p>`,
+    okTxt: 'Criar PDF',
+    aoGravar: async (fd) => {
+      if (!mb) {
+        const botao = $('#dlg-ok'); botao.disabled = true; botao.textContent = 'A criar…';
+        try {
+          const r = await api('/fichas', { method: 'POST', body: { de: fd.de, ate: fd.ate, processos: fd.processos ? 1 : 0, notas: fd.notas ? 1 : 0 } });
+          alert(`${r.total} PDF criados em:\n${r.pasta}`);
+        } finally { botao.disabled = false; botao.textContent = 'Criar PDF'; }
+        return;
+      }
+      const q = new URLSearchParams({ membro: mb.id, de: fd.de, ate: fd.ate, processos: fd.processos ? 1 : 0, notas: fd.notas ? 1 : 0 });
+      const r = await fetch('/api/ficha.pdf?' + q);
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não foi possível criar o PDF.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await r.blob());
+      const nome = r.headers.get('content-disposition')?.match(/filename\*=UTF-8''(\S+)/)?.[1];
+      a.download = nome ? decodeURIComponent(nome) : 'ficha.pdf';
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast('PDF criado.');
+    },
+  });
+}
+
 // Calendário mensal de um elemento: registos, lembretes, projetos, entregas e processos
 // datas de um lembrete dentro de [de, ate]: a data pendente e, se repete, as ocorrências seguintes
 function datasLembrete(l, de, ate) {
@@ -497,6 +530,7 @@ async function vMapaMembro(main) {
       <button id="ant">‹</button><h1 style="margin:0;min-width:170px;text-align:center">${MESES[m - 1]} ${y}</h1><button id="seg">›</button><button id="hj">Hoje</button>
       <span class="grow"></span>
       <a href="/api/calendario.ics?membro=${mid}" title="Registos deste elemento, para importar no Outlook, Gmail ou telemóvel"><button>📅 Exportar .ics</button></a>
+      ${ETID.movel ? '' : '<button type="button" id="ficha">📄 PDF para partilhar</button>'}
       <button onclick="window.print()">Imprimir</button>
       <button class="primario" id="novo">+ Registo</button></div>
     <h1 class="so-print">${esc(mb.nome)} — ${MESES[m - 1]} ${y}</h1>
@@ -508,6 +542,7 @@ async function vMapaMembro(main) {
       ${mb.iniciais ? '<span><span class="c c-processo">&nbsp;</span>Processo</span>' : ''}
       <span>Clique num item para o abrir, ou num espaço livre do dia para criar um registo.</span></div>`;
   $('#voltar', main).onclick = () => { state.mapaMembro = null; render(); };
+  if ($('#ficha', main)) $('#ficha', main).onclick = () => pedirFicha(mb);
   $('#p-membro', main).onchange = (e) => { state.mapaMembro = Number(e.target.value); render(); };
   const mudar = (n) => { const d = new Date(Date.UTC(y, m - 1 + n, 1)); state.mes = fmt(d).slice(0, 7); render(); };
   $('#ant', main).onclick = () => mudar(-1); $('#seg', main).onclick = () => mudar(1);
