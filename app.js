@@ -152,7 +152,7 @@ async function vHoje(main) {
     return { d, util, livres: equipa.filter((m) => !ocupados.has(m.id)).length };
   });
 
-  const kpi = (alvo, tipo, valor, titulo, nota) => `<button type="button" class="kpi t-${tipo}" data-ir="${alvo}">
+  const kpi = (alvo, tipo, valor, titulo, nota) => tem[tipo] && `<button type="button" class="kpi t-${tipo}" data-ir="${alvo}">
     <span class="kpi-ic">${icone(tipo)}</span><span class="kpi-n">${valor}</span><span class="kpi-t">${titulo}</span><span class="kpi-s">${nota || '&nbsp;'}</span></button>`;
   const cartao = (tipo, titulo, n, corpo, largo) => `<section class="dcard t-${tipo}${largo ? ' largo' : ''}" id="d-${tipo}">
     <header><span class="kpi-ic">${icone(tipo)}</span><h3>${titulo}</h3>${n === '' ? '' : `<span class="conta">${n}</span>`}</header>${corpo}</section>`;
@@ -161,22 +161,26 @@ async function vHoje(main) {
   const lista = (itens) => `<ul>${itens.join('')}</ul>`;
   const seccao = (titulo, itens) => (itens.length ? `<h4>${titulo}</h4>${lista(itens)}` : '');
 
-  // só aparecem os cartões que têm alguma coisa
+  // só aparece o que tem alguma coisa nos próximos 3 dias (o que está a decorrer conta)
+  const limite = addDays(h, 3);
+  const perto = (...listas) => listas.some((l) => l.some((e) => e.inicio <= limite));
+  const tem = { prevencao: perto(prevAtual, prevProx), lembrete: lems.some((l) => l.data <= limite), ferias: perto(ferias, feriasProx),
+    saida: perto(saidas, saidasProx), busca: perto(buscas), reuniao: perto(reunioes) };
   const cartoes = [], vazios = [];
-  const juntar = (tem, nome, html) => (tem ? cartoes.push(html()) : vazios.push(nome));
-  juntar(prevAtual.length || prevProx.length, 'prevenção', () => cartao('prevencao', 'De prevenção', '',
+  const juntar = (mostrar, nome, html) => (mostrar ? cartoes.push(html()) : vazios.push(nome));
+  juntar(tem.prevencao, 'prevenção', () => cartao('prevencao', 'De prevenção', '',
     `${prevAtual.length ? prevAtual.map((e) => `<div class="destaque">${avatares(e.membros)}<div><div class="grande">${e.membros.map((id) => esc(nomeMembro(id))).join(', ')}</div><div class="sub">seg ${dpt(e.inicio)} → seg ${dpt(e.fim)}</div></div></div>`).join('') : '<p class="vazio">Sem prevenção atribuída esta semana.</p>'}
     <p class="sub">Próxima semana: ${prevProx.length ? `<b>${prevProx.map((e) => e.membros.map((id) => esc(nomeMembro(id))).join(', ')).join(' / ')}</b>` : '<em>por atribuir</em>'}</p>`));
-  juntar(lems.length, 'lembretes', () => `<div id="d-lembrete">${cartaoLembretes(lems, h)}</div>`);
-  juntar(ferias.length || feriasProx.length, 'férias', () => cartao('ferias', 'Férias', ferias.length + feriasProx.length,
+  juntar(tem.lembrete, 'lembretes', () => `<div id="d-lembrete">${cartaoLembretes(lems, h)}</div>`);
+  juntar(tem.ferias, 'férias', () => cartao('ferias', 'Férias', ferias.length + feriasProx.length,
     seccao('Hoje', ferias.map((e) => item(e, `até ${dpt(e.fim).slice(0, 5)}`, e.membros.map((id) => esc(nomeMembro(id))).join(', '))))
     + seccao('Próximos 14 dias', feriasProx.map((e) => item(e, daqui(e.inicio, h), e.membros.map((id) => esc(nomeMembro(id))).join(', '), `${dpt(e.inicio)} → ${dpt(e.fim)}`)))));
-  juntar(saidas.length || saidasProx.length, 'serviço fora', () => cartao('saida', 'Serviço fora', saidas.length + saidasProx.length,
+  juntar(tem.saida, 'serviço fora', () => cartao('saida', 'Serviço fora', saidas.length + saidasProx.length,
     seccao('Hoje', saidas.map((e) => item(e, horario(e) || 'hoje', esc(e.local || 'Saída'), esc(e.descricao))))
     + seccao('Próximas', saidasProx.map((e) => item(e, daqui(e.inicio, h), esc(e.local || 'Saída'), `${dptc(e.inicio)}${e.descricao ? ' · ' + esc(e.descricao) : ''}`)))));
-  juntar(buscas.length, 'buscas', () => cartao('busca', 'Buscas agendadas', buscas.length,
+  juntar(tem.busca, 'buscas', () => cartao('busca', 'Buscas agendadas', buscas.length,
     lista(buscas.map((e) => item(e, daqui(e.inicio, h), esc(e.local || 'Busca'), `${dptc(e.inicio)}${e.hora_inicio ? ' · ' + esc(e.hora_inicio) : ''}${e.processo ? ' · ' + esc(e.processo) : ''}`)))));
-  juntar(reunioes.length, 'reuniões', () => cartao('reuniao', 'Reuniões', reunioes.length,
+  juntar(tem.reuniao, 'reuniões', () => cartao('reuniao', 'Reuniões', reunioes.length,
     lista(reunioes.map((e) => item(e, daqui(e.inicio, h), esc(e.descricao || 'Reunião'), `${dptc(e.inicio)}${e.hora_inicio ? ' · ' + horario(e) : ''}${e.local ? ' · ' + esc(e.local) : ''}`)))));
 
   main.innerHTML = `
@@ -192,17 +196,17 @@ async function vHoje(main) {
           <span>${DIAS[weekday(x.d)][0].toUpperCase()}<br>${Number(x.d.slice(8))}</span></div>`).join('')}
       </div></section>
     </div>
-    <div class="kpis">
-      ${kpi('prevencao', 'prevencao', emPrev.size, 'De prevenção', [...emPrev].map((id) => esc(nomeMembro(id).split(' ')[0])).join(', ') || 'por atribuir')}
-      ${kpi('ferias', 'ferias', fora.ferias.size, 'De férias', feriasProx.length ? `+${feriasProx.length} a caminho` : '')}
-      ${kpi('saida', 'saida', fora.saida.size, 'Fora hoje', saidasProx.length ? `${saidasProx.length} próxima(s)` : '')}
-      ${kpi('busca', 'busca', buscas.length, 'Buscas', buscas.length ? daqui(buscas[0].inicio, h) : '')}
-      ${kpi('reuniao', 'reuniao', reunioes.length, 'Reuniões', reunioes.length ? daqui(reunioes[0].inicio, h) : '')}
-      ${kpi('lembrete', 'lembrete', lems.length, 'Lembretes', atraso ? `<span class="atraso">⚠ ${atraso} em atraso</span>` : '')}
-    </div>
+    <div class="kpis">${[
+      kpi('prevencao', 'prevencao', emPrev.size, 'De prevenção', [...emPrev].map((id) => esc(nomeMembro(id).split(' ')[0])).join(', ') || 'por atribuir'),
+      kpi('ferias', 'ferias', fora.ferias.size, 'De férias', feriasProx.length ? `+${feriasProx.length} a caminho` : ''),
+      kpi('saida', 'saida', fora.saida.size, 'Fora hoje', saidasProx.length ? `${saidasProx.length} próxima(s)` : ''),
+      kpi('busca', 'busca', buscas.length, 'Buscas', buscas.length ? daqui(buscas[0].inicio, h) : ''),
+      kpi('reuniao', 'reuniao', reunioes.length, 'Reuniões', reunioes.length ? daqui(reunioes[0].inicio, h) : ''),
+      kpi('lembrete', 'lembrete', lems.length, 'Lembretes', atraso ? `<span class="atraso">⚠ ${atraso} em atraso</span>` : ''),
+    ].filter(Boolean).join('')}</div>
     ${equipa.length ? `<div class="equipa-hoje">${equipa.map((m) => { const s = estado(m); return `<div class="pessoa t-${s}"><span class="av">${esc(siglas(m.nome))}</span><span><b>${esc(m.nome)}</b><span class="est">${ROTULO[s]}</span></span></div>`; }).join('')}</div>` : ''}
     <div class="dcards">${cartoes.join('')}</div>
-    ${vazios.length ? `<p class="sub">Sem nada agendado: ${vazios.join(', ')}.</p>` : ''}
+    ${vazios.length ? `<p class="sub">Sem nada nos próximos 3 dias: ${vazios.join(', ')}.</p>` : ''}
     ${state.membros.length ? '' : '<p class="card" style="margin-top:16px">Comece por adicionar os elementos da equipa no separador <b>Equipa</b>.</p>'}`;
   // um indicador leva ao seu cartão; se não houver cartão, ao separador
   main.querySelectorAll('[data-ir]').forEach((b) => (b.onclick = () => {
