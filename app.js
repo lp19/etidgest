@@ -582,11 +582,22 @@ async function vLista(main) {
       <a href="/api/exportar.xlsx?modulo=${tipo}&${q}"><button>⬇ Exportar Excel</button></a>
       <a href="/api/calendario.ics?${q}" title="Ficheiro para importar no Outlook, Gmail ou telemóvel"><button>📅 Exportar calendário</button></a>
       <button class="primario" id="novo">+ ${T.nome}</button></div>
+    ${tipo === 'busca' ? `<section class="quadro-sug"><div class="linha-sug"><b>Quem vai a seguir</b>
+      <label class="sub">Dia <input type="date" id="q-dia" value="${state.sugDia || addDays(h, 1)}"></label>
+      <label class="sub">N.º de elementos <input type="number" id="q-n" min="1" max="20" value="${state.sugN || 2}"></label></div><div id="q-sug"></div></section>` : ''}
     <table class="lista"><thead><tr>${col.cab.map((c) => `<th>${c}</th>`).join('')}</tr></thead>
     <tbody>${evs.map((e) => `<tr class="clicavel ${e.fim < h ? 'passado' : e.inicio <= h ? 'atual' : ''}" data-id="${e.id}">${col.lin(e).map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')
       || `<tr><td colspan="${col.cab.length}" class="vazio">Sem registos${state.mostrarPassados ? '' : ' futuros'}${state.anoLista ? ' em ' + state.anoLista : ''}.</td></tr>`}</tbody></table>${extra}${plano}`;
   ligarFiltros(main);
   $('#novo').onclick = () => abrirEvento({ tipo });
+  if (tipo === 'busca') {
+    const dia = $('#q-dia', main), num = $('#q-n', main);
+    const sug = sugestaoBuscas($('#q-sug', main), { numero: () => Math.max(1, Number(num.value) || 1) });
+    const calcular = () => sug.calcular({ inicio: dia.value, fim: dia.value });
+    dia.onchange = () => { state.sugDia = dia.value; calcular(); };
+    num.oninput = () => { state.sugN = num.value; sug.mostrar(); };
+    await calcular();
+  }
   main.querySelector('tbody').onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) abrirEvento(evs.find((x) => x.id === Number(tr.dataset.id))); };
 }
 // ---------- Férias (agrupadas por elemento) ----------
@@ -887,42 +898,55 @@ function abrirEvento(ev) {
   });
 }
 
-// Sugestão de quem vai a buscas: marca os primeiros da rotação e deixa os seguintes de reserva.
-// “Não pode” tira um elemento e entra o primeiro reserva.
-function ligarSugestao(body, ignorarId) {
-  const alvo = $('#sug', body), val = (n) => body.querySelector(`[name=${n}]`).value;
+// Sugestão de quem vai a buscas: os primeiros da rotação e os seguintes de reserva. “Não pode” tira um elemento
+// e entra o primeiro reserva. Usada no formulário e no quadro da página Buscas.
+function sugestaoBuscas(alvo, { numero, ignorarId, aoEscolher }) {
   const naoPode = new Set();
   let res = null;
   const detalhe = (l) => `${l.total} busca(s) no último ano${l.ultima ? `, última ${dpt(l.ultima)}` : ', nunca foi'}`;
   const motivo = { ferias: 'férias', saida: 'saída', prevencao: 'prevenção', busca: 'outras buscas' };
   const mostrar = () => {
-    const n = Math.max(1, Number($('#sug-n', body).value) || 1);
+    if (!res) return;
+    const n = numero();
     const livres = res.ordem.filter((l) => !naoPode.has(l.id));
     const vao = livres.slice(0, n), reservas = livres.slice(n, n + 2);
-    // quem não está na rotação (chefia) fica como foi marcado à mão
-    const rotacao = new Set(state.membros.filter(REGRAS.naRotacaoBuscas).map((m) => m.id));
-    body.querySelectorAll('[name=m]').forEach((c) => { if (rotacao.has(Number(c.value))) c.checked = vao.some((l) => l.id === Number(c.value)); });
+    aoEscolher?.(vao);
     const linha = (l, rotulo) => `<li><span class="sug-r">${rotulo}</span><span class="grow"><b>${esc(l.nome)}</b> <span class="sub">${detalhe(l)}</span></span><button type="button" class="mini" data-nao="${l.id}">Não pode</button></li>`;
     alvo.innerHTML = `<ul class="sug">${vao.map((l) => linha(l, 'Vai')).join('')}${reservas.map((l, k) => linha(l, `Reserva ${k + 1}`)).join('')}</ul>`
       + (vao.length < n ? `<p class="info">⚠ Só há ${vao.length} elemento(s) disponível(eis).</p>` : '')
       + (res.fora.length ? `<p class="info">Indisponíveis: ${res.fora.map((l) => `${esc(l.nome)} (${motivo[l.motivo]})`).join(', ')}.</p>` : '')
       + (naoPode.size ? `<p class="info">Retirados: ${res.ordem.filter((l) => naoPode.has(l.id)).map((l) => esc(l.nome)).join(', ')}. <button type="button" class="mini" data-repor>Repor</button></p>` : '');
   };
-  const sugerir = async () => {
-    const inicio = val('inicio'), fim = val('fim') || inicio;
-    if (!inicio || fim < inicio) { alvo.innerHTML = '<p class="info">Indique primeiro as datas.</p>'; return; }
-    res = REGRAS.proximosBuscas(state.membros, await api('/eventos'), { tipo: 'busca', inicio, fim, hora_inicio: val('hora_inicio'), hora_fim: val('hora_fim') }, ignorarId);
-    mostrar();
-  };
-  $('#sugerir', body).onclick = sugerir;
-  $('#sug-n', body).oninput = () => { if (res) mostrar(); };
   alvo.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.nao) naoPode.add(Number(b.dataset.nao)); else naoPode.clear();
     mostrar();
   };
+  return {
+    mostrar,
+    limpar(texto = '') { res = null; alvo.innerHTML = texto; },
+    async calcular({ inicio, fim, hora_inicio = '', hora_fim = '' }) {
+      if (!inicio || fim < inicio) return this.limpar('<p class="info">Indique primeiro as datas.</p>');
+      res = REGRAS.proximosBuscas(state.membros, await api('/eventos'), { tipo: 'busca', inicio, fim, hora_inicio, hora_fim }, ignorarId);
+      mostrar();
+    },
+  };
+}
+
+function ligarSugestao(body, ignorarId) {
+  const val = (n) => body.querySelector(`[name=${n}]`).value;
+  const sug = sugestaoBuscas($('#sug', body), {
+    numero: () => Math.max(1, Number($('#sug-n', body).value) || 1), ignorarId,
+    aoEscolher: (vao) => {
+      // quem não está na rotação (chefia) fica como foi marcado à mão
+      const rotacao = new Set(state.membros.filter(REGRAS.naRotacaoBuscas).map((m) => m.id));
+      body.querySelectorAll('[name=m]').forEach((c) => { if (rotacao.has(Number(c.value))) c.checked = vao.some((l) => l.id === Number(c.value)); });
+    },
+  });
+  $('#sugerir', body).onclick = () => sug.calcular({ inicio: val('inicio'), fim: val('fim') || val('inicio'), hora_inicio: val('hora_inicio'), hora_fim: val('hora_fim') });
+  $('#sug-n', body).oninput = () => sug.mostrar();
   // ao mudar as datas ou horas a sugestão deixa de valer
-  ['inicio', 'fim', 'hora_inicio', 'hora_fim'].forEach((n) => body.querySelector(`[name=${n}]`).addEventListener('change', () => { res = null; alvo.innerHTML = ''; }));
+  ['inicio', 'fim', 'hora_inicio', 'hora_fim'].forEach((n) => body.querySelector(`[name=${n}]`).addEventListener('change', () => sug.limpar()));
 }
 
 // Descarrega o convite de calendário (abre no Outlook/Gmail/Thunderbird ou anexa-se a um email)

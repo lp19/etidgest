@@ -102,6 +102,8 @@ dialog form { padding: 20px; }
 .linha-sug { display: flex; gap: 12px; align-items: center; } .linha-sug input { width: 70px; }
 .sug { list-style: none; margin: 8px 0 0; padding: 0; } .sug li { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; }
 .sug-r { min-width: 70px; color: var(--muted); }
+.quadro-sug { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.quadro-sug .linha-sug { flex-wrap: wrap; } .quadro-sug input[type=date] { width: auto; }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px 12px; max-height: 200px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .checks label { font-weight: 400; color: var(--txt); font-size: 13px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .dlg-actions { display: flex; gap: 8px; margin-top: 8px; }
