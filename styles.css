@@ -99,6 +99,9 @@ dialog form { padding: 20px; }
 .campo { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
 .campo label { font-size: 12px; color: var(--muted); font-weight: 600; }
 .linha { display: flex; gap: 12px; } .linha > .campo { flex: 1; }
+.linha-sug { display: flex; gap: 12px; align-items: center; } .linha-sug input { width: 70px; }
+.sug { list-style: none; margin: 8px 0 0; padding: 0; } .sug li { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; }
+.sug-r { min-width: 70px; color: var(--muted); }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px 12px; max-height: 200px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .checks label { font-weight: 400; color: var(--txt); font-size: 13px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .dlg-actions { display: flex; gap: 8px; margin-top: 8px; }
@@ -391,3 +394,5 @@ table.mapa.novo tfoot td.livres { cursor: pointer; background: color-mix(in srgb
 @media print { .filtros-tipo, #dica { display: none !important; } .mapa-wrap { max-height: none; } .bloco { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 /* o título da categoria ocupa a linha toda: só o texto fica fixo ao deslizar */
 table.mapa.novo tr.grupo td.nome { position: static; max-width: none; overflow: visible; }
+/* o QR de emparelhamento tem muito texto: grande, para a câmara o ler bem */
+.qr-grande .qr, .qr-grande .qr svg { width: min(380px, 80vw); height: auto; }

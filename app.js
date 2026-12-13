@@ -132,12 +132,12 @@ async function vHoje(main) {
   const feriasProx = evs.filter((e) => e.tipo === 'ferias' && e.inicio > h);
   const saidas = evs.filter((e) => e.tipo === 'saida' && e.inicio <= h && e.fim >= h);
   const saidasProx = evs.filter((e) => e.tipo === 'saida' && e.inicio > h);
-  const buscas = evs.filter((e) => e.tipo === 'busca' && e.inicio >= h);
+  const buscas = evs.filter((e) => e.tipo === 'busca' && e.fim >= h);
   const reunioes = evs.filter((e) => e.tipo === 'reuniao' && e.inicio >= h);
   const equipa = ativos();
   const membrosDe = (arr) => new Set(arr.flatMap((e) => e.membros));
   const emPrev = membrosDe(prevAtual);
-  const fora = { ferias: membrosDe(ferias), saida: membrosDe(saidas), busca: membrosDe(buscas.filter((e) => e.inicio === h)) };
+  const fora = { ferias: membrosDe(ferias), saida: membrosDe(saidas), busca: membrosDe(buscas.filter((e) => e.inicio <= h)) };
   const estado = (m) => (fora.ferias.has(m.id) ? 'ferias' : fora.saida.has(m.id) ? 'saida' : fora.busca.has(m.id) ? 'busca' : emPrev.has(m.id) ? 'prevencao' : 'disp');
   const ROTULO = { disp: 'Disponível', prevencao: 'Prevenção', ferias: 'Férias', saida: 'Fora', busca: 'Buscas' };
   const disponiveis = equipa.filter((m) => estado(m) === 'disp');
@@ -179,7 +179,7 @@ async function vHoje(main) {
     seccao('Hoje', saidas.map((e) => item(e, horario(e) || 'hoje', esc(e.local || 'Saída'), esc(e.descricao))))
     + seccao('Próximas', saidasProx.map((e) => item(e, daqui(e.inicio, h), esc(e.local || 'Saída'), `${dptc(e.inicio)}${e.descricao ? ' · ' + esc(e.descricao) : ''}`)))));
   juntar(tem.busca, 'buscas', () => cartao('busca', 'Buscas agendadas', buscas.length,
-    lista(buscas.map((e) => item(e, daqui(e.inicio, h), esc(e.local || 'Busca'), `${dptc(e.inicio)}${e.hora_inicio ? ' · ' + esc(e.hora_inicio) : ''}${e.processo ? ' · ' + esc(e.processo) : ''}`)))));
+    lista(buscas.map((e) => item(e, daqui(e.inicio, h), esc(e.local || 'Busca'), `${e.inicio === e.fim ? dptc(e.inicio) : `${dpt(e.inicio)} → ${dpt(e.fim)}`}${e.hora_inicio ? ' · ' + esc(e.hora_inicio) : ''}${e.processo ? ' · ' + esc(e.processo) : ''}`)))));
   juntar(tem.reuniao, 'reuniões', () => cartao('reuniao', 'Reuniões', reunioes.length,
     lista(reunioes.map((e) => item(e, daqui(e.inicio, h), esc(e.descricao || 'Reunião'), `${dptc(e.inicio)}${e.hora_inicio ? ' · ' + horario(e) : ''}${e.local ? ' · ' + esc(e.local) : ''}`)))));
 
@@ -572,7 +572,7 @@ async function vLista(main) {
   const col = {
     ferias: { cab: ['Elemento', 'Início', 'Fim', 'Dias úteis', 'Notas'], lin: (e) => [tags(e.membros), dptc(e.inicio), dptc(e.fim), `<span class="num">${e.dias_uteis}</span>`, esc(e.notas)] },
     saida: { cab: ['Data', 'Elementos', 'Local', 'Motivo', 'Horário', 'Notas'], lin: (e) => [e.inicio === e.fim ? dptc(e.inicio) : `${dpt(e.inicio)} → ${dpt(e.fim)}`, tags(e.membros), esc(e.local), esc(e.descricao), e.hora_inicio ? `${esc(e.hora_inicio)}–${esc(e.hora_fim)}` : '', esc(e.notas)] },
-    busca: { cab: ['Data', 'Hora', 'Local', 'Processo', 'Elementos', 'Observações'], lin: (e) => [dptc(e.inicio), esc(e.hora_inicio), esc(e.local), esc(e.processo), tags(e.membros), esc(e.descricao || e.notas)] },
+    busca: { cab: ['Data', 'Hora', 'Local', 'Processo', 'Elementos', 'Observações'], lin: (e) => [e.inicio === e.fim ? dptc(e.inicio) : `${dpt(e.inicio)} → ${dpt(e.fim)}`, esc(e.hora_inicio), esc(e.local), esc(e.processo), tags(e.membros), esc(e.descricao || e.notas)] },
     reuniao: { cab: ['Data', 'Horário', 'Assunto', 'Local', 'Participantes', 'Notas'], lin: (e) => [dptc(e.inicio), horario(e), esc(e.descricao), esc(e.local), tags(e.membros), esc(e.notas)] },
   }[tipo];
   let extra = '', plano = '';
@@ -839,8 +839,10 @@ function abrirEvento(ev) {
       + campo('Local / destino', inp('local', 'text', 'required')) + campo('Motivo', inp('descricao'))
       + campo('Notas', `<textarea name="notas">${esc(v.notas)}</textarea>`);
   } else if (t === 'busca') {
-    html = `<div class="linha">${campo('Data', inp('inicio', 'date', 'required'))}${campo('Hora', inp('hora_inicio', 'time'))}${campo('Hora fim', inp('hora_fim', 'time'))}</div>`
+    html = `<div class="linha">${campo('Data de início', inp('inicio', 'date', 'required'))}${campo('Data de fim', inp('fim', 'date', 'required'))}</div>`
+      + `<div class="linha">${campo('Hora', inp('hora_inicio', 'time'))}${campo('Hora fim', inp('hora_fim', 'time'))}</div>`
       + campo('Local', inp('local', 'text', 'required')) + campo('Processo / NUIPC', inp('processo'))
+      + campo('Quem vai a seguir?', `<div class="linha-sug"><label class="sub">N.º de elementos <input type="number" id="sug-n" min="1" max="20" value="${v.membros.filter((id) => state.membros.some((m) => m.id === id && REGRAS.naRotacaoBuscas(m))).length || 2}"></label><button type="button" id="sugerir">Sugerir</button></div><div id="sug"></div>`)
       + campo('Elementos', checks) + campo('Observações', `<textarea name="descricao">${esc(v.descricao)}</textarea>`);
   } else if (t === 'reuniao') {
     html = `<div class="linha">${campo('Data', inp('inicio', 'date', 'required'))}${campo('Hora de início', inp('hora_inicio', 'time'))}${campo('Hora de fim', inp('hora_fim', 'time'))}</div>`
@@ -863,6 +865,9 @@ function abrirEvento(ev) {
       if (t === 'ferias') {
         const upd = () => { $('#du', body).textContent = i.value && f.value && f.value >= i.value ? `${diasUteis(i.value, f.value)} dia(s) úteis (excluindo fins de semana, feriados e dias marcados como não úteis no Calendário)` : ''; };
         i.oninput = () => { if (!f.value || f.value < i.value) f.value = i.value; upd(); }; f.oninput = upd; upd();
+      } else if (t === 'busca') {
+        ligarSugestao(body, ev.id);
+        i.oninput = () => { if (!f.value || f.value < i.value) f.value = i.value; };
       } else if (t === 'saida') {
         i.oninput = () => { if (!f.value || f.value < i.value) f.value = i.value; };
       } else if (t === 'prevencao') {
@@ -874,12 +879,50 @@ function abrirEvento(ev) {
       const membros = t === 'ferias' ? (fd.membro ? [Number(fd.membro)] : []) : [...body.querySelectorAll('[name=m]:checked')].map((c) => Number(c.value));
       const b = { ...fd, tipo: t, membros, forcar };
       delete b.m; delete b.membro;
-      if (t === 'busca' || t === 'reuniao') b.fim = b.inicio;
+      if (t === 'reuniao') b.fim = b.inicio;
       if (t === 'prevencao') b.inicio = segunda(b.inicio);
       await api(novo ? '/eventos' : '/eventos/' + ev.id, { method: novo ? 'POST' : 'PUT', body: b });
       toast('Gravado.');
     },
   });
+}
+
+// Sugestão de quem vai a buscas: marca os primeiros da rotação e deixa os seguintes de reserva.
+// “Não pode” tira um elemento e entra o primeiro reserva.
+function ligarSugestao(body, ignorarId) {
+  const alvo = $('#sug', body), val = (n) => body.querySelector(`[name=${n}]`).value;
+  const naoPode = new Set();
+  let res = null;
+  const detalhe = (l) => `${l.total} busca(s) no último ano${l.ultima ? `, última ${dpt(l.ultima)}` : ', nunca foi'}`;
+  const motivo = { ferias: 'férias', saida: 'saída', prevencao: 'prevenção', busca: 'outras buscas' };
+  const mostrar = () => {
+    const n = Math.max(1, Number($('#sug-n', body).value) || 1);
+    const livres = res.ordem.filter((l) => !naoPode.has(l.id));
+    const vao = livres.slice(0, n), reservas = livres.slice(n, n + 2);
+    // quem não está na rotação (chefia) fica como foi marcado à mão
+    const rotacao = new Set(state.membros.filter(REGRAS.naRotacaoBuscas).map((m) => m.id));
+    body.querySelectorAll('[name=m]').forEach((c) => { if (rotacao.has(Number(c.value))) c.checked = vao.some((l) => l.id === Number(c.value)); });
+    const linha = (l, rotulo) => `<li><span class="sug-r">${rotulo}</span><span class="grow"><b>${esc(l.nome)}</b> <span class="sub">${detalhe(l)}</span></span><button type="button" class="mini" data-nao="${l.id}">Não pode</button></li>`;
+    alvo.innerHTML = `<ul class="sug">${vao.map((l) => linha(l, 'Vai')).join('')}${reservas.map((l, k) => linha(l, `Reserva ${k + 1}`)).join('')}</ul>`
+      + (vao.length < n ? `<p class="info">⚠ Só há ${vao.length} elemento(s) disponível(eis).</p>` : '')
+      + (res.fora.length ? `<p class="info">Indisponíveis: ${res.fora.map((l) => `${esc(l.nome)} (${motivo[l.motivo]})`).join(', ')}.</p>` : '')
+      + (naoPode.size ? `<p class="info">Retirados: ${res.ordem.filter((l) => naoPode.has(l.id)).map((l) => esc(l.nome)).join(', ')}. <button type="button" class="mini" data-repor>Repor</button></p>` : '');
+  };
+  const sugerir = async () => {
+    const inicio = val('inicio'), fim = val('fim') || inicio;
+    if (!inicio || fim < inicio) { alvo.innerHTML = '<p class="info">Indique primeiro as datas.</p>'; return; }
+    res = REGRAS.proximosBuscas(state.membros, await api('/eventos'), { tipo: 'busca', inicio, fim, hora_inicio: val('hora_inicio'), hora_fim: val('hora_fim') }, ignorarId);
+    mostrar();
+  };
+  $('#sugerir', body).onclick = sugerir;
+  $('#sug-n', body).oninput = () => { if (res) mostrar(); };
+  alvo.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.nao) naoPode.add(Number(b.dataset.nao)); else naoPode.clear();
+    mostrar();
+  };
+  // ao mudar as datas ou horas a sugestão deixa de valer
+  ['inicio', 'fim', 'hora_inicio', 'hora_fim'].forEach((n) => body.querySelector(`[name=${n}]`).addEventListener('change', () => { res = null; alvo.innerHTML = ''; }));
 }
 
 // Descarrega o convite de calendário (abre no Outlook/Gmail/Thunderbird ou anexa-se a um email)
@@ -895,7 +938,7 @@ function descarregarConvite(ev) {
 async function marcarOcupados(body, tipo, ignorarId, ini, fim) {
   if (!ini) return;
   if (tipo === 'prevencao') { ini = segunda(ini); fim = addDays(ini, 7); }
-  else if (tipo === 'busca' || tipo === 'reuniao' || !fim || fim < ini) fim = ini;
+  else if (tipo === 'reuniao' || !fim || fim < ini) fim = ini;
   // na prevenção, a segunda final (passagem de turno) só conta para férias
   const evs = (await api(`/eventos?de=${ini}&ate=${fim}`)).filter((e) => e.id !== ignorarId
     && (tipo !== 'prevencao' || e.tipo === 'ferias' || e.inicio < fim)
@@ -1508,7 +1551,7 @@ async function vTelemovel(main) {
     ${recebido ? `<p class="info">${recebido}</p>` : ''}
     <div class="card" style="margin-bottom:16px"><h3>iPhone por Dropbox</h3>
       ${t.dropbox.ligado ? `<p><button id="db-sync" class="primario">Sincronizar</button> <span class="info">${t.dropbox.enviado ? 'Último envio: ' + new Date(t.dropbox.enviado).toLocaleString('pt-PT') : 'Ainda não enviou.'}</span></p>
-      <details><summary class="sub">Emparelhar o iPhone (só uma vez)</summary><p class="info">Na app do iPhone, toque em <b>Ler QR code</b>. Não mostre este código a ninguém: dá acesso aos ficheiros.</p>${qrSvg(t.dropbox.emparelhar, 'Emparelhamento')}</details>`
+      <details><summary class="sub">Emparelhar o iPhone (só uma vez)</summary><p class="info">Na app do iPhone, toque em <b>Ler QR code</b>. Não mostre este código a ninguém: dá acesso aos ficheiros.</p><div class="qr-grande">${qrSvg(t.dropbox.emparelhar, 'Emparelhamento')}</div></details>`
       : `<div class="campo"><label>App key do Dropbox</label><input id="db-app" value="${esc(t.dropbox.app)}" autocomplete="off" spellcheck="false"></div>
       <p><button id="db-ligar" class="primario">1. Autorizar no Dropbox</button></p>
       <div class="campo"><label>2. Código que o Dropbox mostrar</label><input id="db-codigo" autocomplete="off" spellcheck="false"></div>
@@ -1517,7 +1560,7 @@ async function vTelemovel(main) {
       ${marca('processos', 'Processos e distribuição')}
       ${marca('nuipc', 'Números de processo (NUIPC / NAI)')}
       <p class="info">O texto livre (notas, observações, descrições) é sempre copiado: se tiver NUIPC escritos aí, vão também. Uma alteração aqui só chega ao telemóvel na sincronização seguinte.</p></div>
-    ${t.ativo ? `
+    ${t.dropbox.ligado ? '' : t.ativo ? `
     <div class="card"><h3>Preparar o iPhone (só uma vez)</h3>
       <p class="info">O iPhone e o portátil têm de estar na mesma rede, com o Equipa aberto.</p>
       <div class="qrs">${qrSvg(t.certificado, '1. Certificado')}${qrSvg(t.endereco, '4. Aplicação')}</div>
@@ -1560,7 +1603,7 @@ async function vTelemovel(main) {
   }
   const gravar = async (body) => { try { await api('/movel', { method: 'PUT', body }); } catch (e) { alert(e.message); } setTimeout(render, 300); };
   $('#t-ativo', main).onclick = () => gravar({ ativo: !t.ativo });
-  if (t.ativo) $('#t-novo', main).onclick = () => { if (confirm('Gerar um novo código?')) gravar({ novo_codigo: true }); };
+  if ($('#t-novo', main)) $('#t-novo', main).onclick = () => { if (confirm('Gerar um novo código?')) gravar({ novo_codigo: true }); };
   main.querySelectorAll('[data-op]').forEach((c) => (c.onchange = () => gravar({ [c.dataset.op]: c.checked })));
 }
 

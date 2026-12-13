@@ -28,7 +28,9 @@ const REGRAS = (() => {
   //  • saídas, buscas e reuniões colidem entre si se os horários se cruzarem (sem horas definidas = dia inteiro).
   const fimEfetivo = (e) => (e.tipo === 'prevencao' ? addDays(e.fim, -1) : e.fim);
   function horasSobrepoem(a, b) {
-    const ai = a.hora_inicio || '00:00', af = a.hora_fim || '23:59', bi = b.hora_inicio || '00:00', bf = b.hora_fim || '23:59';
+    // uma hora de fim igual ou anterior à de início (ex.: 09:00–00:00) conta até ao fim do dia
+    const fimH = (e) => (e.hora_fim && e.hora_fim > (e.hora_inicio || '00:00') ? e.hora_fim : '23:59');
+    const ai = a.hora_inicio || '00:00', af = fimH(a), bi = b.hora_inicio || '00:00', bf = fimH(b);
     return ai < bf && bi < af;
   }
   function colidem(a, b) {
@@ -37,7 +39,11 @@ const REGRAS = (() => {
     if (a.inicio > fimDe(b) || b.inicio > fimDe(a)) return false;
     if (tipos.includes('ferias')) return true;
     if (tipos.includes('prevencao')) return !tipos.includes('reuniao');
-    return horasSobrepoem(a, b);
+    // em registos de vários dias, a hora de início só vale no primeiro dia e a de fim só no último
+    const dia = a.inicio > b.inicio ? a.inicio : b.inicio;
+    if (dia < (fimDe(a) < fimDe(b) ? fimDe(a) : fimDe(b))) return true;
+    const noDia = (e) => ({ hora_inicio: e.inicio === dia ? e.hora_inicio : '', hora_fim: fimDe(e) === dia ? e.hora_fim : '' });
+    return horasSobrepoem(noDia(a), noDia(b));
   }
   const NOMES_TIPO = { ferias: 'Férias', saida: 'Saída em serviço', busca: 'Buscas', prevencao: 'Prevenção', reuniao: 'Reunião' };
   const mensagemConflito = (nome, c) => `${nome}: ${c.tipo === 'prevencao' ? 'está de PREVENÇÃO' : NOMES_TIPO[c.tipo]} ${c.inicio === c.fim ? 'em ' + c.inicio : `de ${c.inicio} a ${c.fim}`}${c.hora_inicio ? ` (${c.hora_inicio}${c.hora_fim ? '–' + c.hora_fim : ''})` : ''}`;
@@ -57,6 +63,25 @@ const REGRAS = (() => {
     for (let k = 1; k < 100000; k++) { const o = ocorrencia(l.inicio, l.repeticao, k); if (o > l.data && o >= h) return o; }
     return null;
   }
-  return { parse, fmt, addDays, validDate, validarEvento, fimEfetivo, colidem, mensagemConflito, ocorrencia, proximaOcorrencia };
+  // Quem vai a seguir a buscas. Ficam de fora os que têm férias, saída, prevenção ou outras buscas nessas datas.
+  // Os restantes são ordenados por: menos buscas no último ano (contando as já marcadas); depois quem foi há mais
+  // tempo; depois a ordem da Equipa. Cada registo conta como uma busca, dure um ou vários dias.
+  // A chefia não entra na rotação: marca-se à mão quando quer ir.
+  const naRotacaoBuscas = (m) => !!m.ativo && !/em chefia/i.test(m.categoria || '');
+  function proximosBuscas(membros, eventos, novo, ignorarId) {
+    const desde = addDays(novo.inicio, -365);
+    const ordem = [], fora = [];
+    membros.filter(naRotacaoBuscas).forEach((m) => {
+      const meus = eventos.filter((e) => e.id !== ignorarId && e.membros.includes(m.id));
+      const buscas = meus.filter((e) => e.tipo === 'busca');
+      const impede = meus.find((e) => e.tipo !== 'reuniao' && colidem(novo, e));
+      const l = { id: m.id, nome: m.nome, total: buscas.filter((e) => e.fim >= desde).length,
+        ultima: buscas.reduce((u, e) => (e.fim > u ? e.fim : u), ''), ordem: m.ordem };
+      if (impede) fora.push({ ...l, motivo: impede.tipo }); else ordem.push(l);
+    });
+    ordem.sort((a, b) => a.total - b.total || a.ultima.localeCompare(b.ultima) || a.ordem - b.ordem || a.nome.localeCompare(b.nome));
+    return { ordem, fora };
+  }
+  return { parse, fmt, addDays, validDate, validarEvento, proximosBuscas, naRotacaoBuscas, fimEfetivo, colidem, mensagemConflito, ocorrencia, proximaOcorrencia };
 })();
 if (typeof module !== 'undefined') module.exports = REGRAS;
